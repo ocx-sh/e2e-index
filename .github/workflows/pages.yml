@@ -24,11 +24,17 @@ concurrency:
 
 env:
   # The registry name the e2e client config gives these variants; written into the signed predicate.
-  # The signing build is pinned by digest in scripts/ocx-sign.pin.
+  # The ocx that derives the catalog and signs is built from the commit of ocx-sh/ocx in scripts/ocx-sign.pin (build-ocx.yml).
   SIGN_REGISTRY: e2e.ocx.sh
 
 jobs:
+  build-ocx:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ocx.yml
+
   build:
+    needs: build-ocx
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -40,11 +46,9 @@ jobs:
         with:
           no-cache: true
       - run: bun install --frozen-lockfile
-      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+      - uses: ./.github/actions/use-ocx
         with:
-          version: '0.6.6'
-          project: ''
-          cache: false
+          sha256: ${{ needs.build-ocx.outputs.sha256 }}
       # The renderer reads a source dir holding only the wire files, not the whole repository.
       # c/index.json is derived here from the committed roots: an announce writes only p/, so a committed catalog would lag.
       - run: mkdir wire-src && cp -r config.json p .nojekyll wire-src/
@@ -64,7 +68,7 @@ jobs:
           if-no-files-found: error
 
   sign-keyless:
-    needs: build
+    needs: [build-ocx, build]
     if: github.repository_id == '1455949056' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -79,11 +83,9 @@ jobs:
         with:
           name: unsigned
           path: unsigned
-      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+      - uses: ./.github/actions/use-ocx
         with:
-          version: '0.6.6'
-          project: ''
-          cache: false
+          sha256: ${{ needs.build-ocx.outputs.sha256 }}
       - name: Sign keyless, expired, tampered and tampered-catalog
         run: |
           scripts/sign-catalog.sh unsigned/variants/keyless
@@ -102,7 +104,7 @@ jobs:
           if-no-files-found: error
 
   sign-key:
-    needs: build
+    needs: [build-ocx, build]
     if: github.repository_id == '1455949056' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -122,11 +124,9 @@ jobs:
         with:
           name: unsigned
           path: unsigned
-      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+      - uses: ./.github/actions/use-ocx
         with:
-          version: '0.6.6'
-          project: ''
-          cache: false
+          sha256: ${{ needs.build-ocx.outputs.sha256 }}
       - name: Sign the key variant
         env:
           OCX_SIGNING_KEY: ${{ secrets.E2E_INDEX_SIGNING_KEY }}

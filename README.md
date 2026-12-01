@@ -47,7 +47,7 @@ attestation commands. Each package page of the site shows the same text.
 | `/tampered-catalog/` | this workflow's identity, after the catalog bytes were changed once signed, so the signature no longer matches |
 | `/unsigned/` | not signed |
 
-The signing binary is the digest-pinned `ghcr.io/ocx-sh/dev/cli` in `scripts/ocx-sign.pin`; `scripts/sign-catalog.sh` is the byte-identical copy of the one in ocx-sh/index. A weekly run keeps the 30-day expiry fresh.
+The ocx that derives the catalog and signs is built from source by `build-ocx.yml` at the `ocx-sh/ocx` commit in `scripts/ocx-sign.pin`, handed to the other jobs as an artifact whose sha256 they check; `scripts/sign-catalog.sh` takes it as `SIGN_OCX`. A weekly run keeps the 30-day expiry fresh.
 
 ## client-e2e
 

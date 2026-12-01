@@ -16,10 +16,10 @@ IFS=$'\n\t'
 # Environment:
 #   SIGN_REGISTRY       registry the index serves (default ocx.sh)
 #   SIGN_EXPIRES_DAYS   catalog validity in days (default 30)
-#   OCX_SIGN_PIN_FILE   pin file (default scripts/ocx-sign.pin)
+#   SIGN_OCX            an ocx executable to sign with; the workflow builds the commit in scripts/ocx-sign.pin
+#   OCX_SIGN_PIN_FILE   pin file for the ghcr.io dev package path, used when SIGN_OCX is unset (default scripts/ocx-sign.pin)
 #
-# This file is shared byte for byte with ocx-sh/e2e-index; the pin lives in
-# its own file so the two copies stay identical.
+# The SIGN_OCX override is the one difference from the copy in ocx-sh/index.
 
 if [[ $# -lt 1 ]]; then
   echo "usage: sign-catalog.sh DIR [ocx index sign flags...]" >&2
@@ -30,17 +30,21 @@ shift
 
 [[ -f "$dir/c/index.json" ]] || { echo "sign-catalog.sh: $dir/c/index.json missing -- render first" >&2; exit 1; }
 
-pin_file=${OCX_SIGN_PIN_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ocx-sign.pin}
-pin=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$pin_file" | head -n1 || true)
-zeros=$(printf '0%.0s' {1..64})
-if [[ ! "$pin" =~ ^ghcr\.io/ocx-sh/dev/cli@sha256:[0-9a-f]{64}$ || "$pin" == *"@sha256:$zeros" ]]; then
-  echo "sign-catalog.sh: $pin_file holds no usable pin (got '${pin:-<empty>}'): set it to the digest of the ocx build that signs" >&2
-  exit 1
-fi
+if [[ -n "${SIGN_OCX:-}" ]]; then
+  signer=$SIGN_OCX
+else
+  pin_file=${OCX_SIGN_PIN_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ocx-sign.pin}
+  pin=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$pin_file" | head -n1 || true)
+  zeros=$(printf '0%.0s' {1..64})
+  if [[ ! "$pin" =~ ^ghcr\.io/ocx-sh/dev/cli@sha256:[0-9a-f]{64}$ || "$pin" == *"@sha256:$zeros" ]]; then
+    echo "sign-catalog.sh: $pin_file holds no usable pin (got '${pin:-<empty>}'): set it to the digest of the ocx build that signs" >&2
+    exit 1
+  fi
 
-# Resolve the pinned build's executable and run it directly: `ocx package exec`
-# strips credential-class OCX_* variables (OCX_SIGNING_KEY, OCX_KEY_PASSWORD) from its child.
-signer=$(ocx package exec "$pin" -- sh -c 'command -v ocx')
+  # Resolve the pinned build's executable and run it directly: `ocx package exec`
+  # strips credential-class OCX_* variables (OCX_SIGNING_KEY, OCX_KEY_PASSWORD) from its child.
+  signer=$(ocx package exec "$pin" -- sh -c 'command -v ocx')
+fi
 
 # --no-tty is keyless-only: ocx rejects it next to --key.
 no_tty=(--no-tty)

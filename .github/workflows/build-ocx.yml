@@ -1,0 +1,59 @@
+name: build-ocx
+
+# Builds ocx from source at the commit of ocx-sh/ocx pinned in scripts/ocx-sign.pin and uploads it as the artifact `ocx-bin`.
+# A commit cannot be pruned the way a ghcr.io dev build can. Same build as client-e2e.yml (`cargo build --locked -p ocx`).
+# Consumers download `ocx-bin` and check the sha256 output before running it (.github/actions/use-ocx).
+on:
+  workflow_call:
+    outputs:
+      sha256:
+        description: sha256 of the built ocx executable
+        value: ${{ jobs.build.outputs.sha256 }}
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned commit
+        id: pin
+        run: |
+          set -euo pipefail
+          ref=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' scripts/ocx-sign.pin | head -n1 || true)
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::scripts/ocx-sign.pin must hold one 40-hex commit of ocx-sh/ocx"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Check out ocx
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ocx-sh/ocx
+          ref: ${{ steps.pin.outputs.ref }}
+          path: ocx-src
+          submodules: recursive
+          persist-credentials: false
+      - name: Build ocx
+        working-directory: ocx-src
+        env:
+          CARGO_BUILD_JOBS: '4'
+        run: cargo build --locked -p ocx
+      - name: Hash the executable
+        id: hash
+        run: |
+          set -euo pipefail
+          install -D -m 0755 ocx-src/target/debug/ocx ocx-bin/ocx
+          ocx-bin/ocx version
+          echo "sha256=$(sha256sum ocx-bin/ocx | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ocx-bin
+          path: ocx-bin/ocx
+          retention-days: 1
+          if-no-files-found: error

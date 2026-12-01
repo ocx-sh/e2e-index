@@ -3,12 +3,18 @@ name: check-catalog
 # A pull request that changes a root (p/) must still derive a catalog that matches it: the same derive and check steps as pages.yml.
 on:
   pull_request:
-    paths: ['config.json', 'p/**', 'scripts/derive-catalog.sh', 'scripts/check_catalog.py', 'scripts/ocx-sign.pin']
+    paths: ['config.json', 'p/**', 'scripts/derive-catalog.sh', 'scripts/check_catalog.py', 'scripts/ocx-sign.pin', '.github/workflows/build-ocx.yml', '.github/actions/use-ocx/**']
 
 permissions: {}
 
 jobs:
+  build-ocx:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ocx.yml
+
   check-catalog:
+    needs: build-ocx
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -16,11 +22,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+      - uses: ./.github/actions/use-ocx
         with:
-          version: '0.6.6'
-          project: ''
-          cache: false
+          sha256: ${{ needs.build-ocx.outputs.sha256 }}
       - run: mkdir wire-src && cp -r config.json p wire-src/
       - run: scripts/derive-catalog.sh wire-src
       - run: python3 scripts/check_catalog.py wire-src

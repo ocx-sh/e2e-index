@@ -1,0 +1,26 @@
+name: Use the built ocx
+description: Download the `ocx-bin` artifact of build-ocx.yml, check its sha256 against the build job's output, and export it as DERIVE_OCX and SIGN_OCX.
+
+inputs:
+  sha256:
+    description: The sha256 output of build-ocx.yml.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ocx-bin
+        path: ocx-bin
+    - name: Check the executable against the build job's hash
+      shell: bash
+      env:
+        EXPECTED: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the build job reported no sha256"; exit 1; }
+        echo "$EXPECTED  ocx-bin/ocx" | sha256sum --check --strict
+        chmod +x ocx-bin/ocx
+        echo "DERIVE_OCX=$PWD/ocx-bin/ocx" >> "$GITHUB_ENV"
+        echo "SIGN_OCX=$PWD/ocx-bin/ocx" >> "$GITHUB_ENV"

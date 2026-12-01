@@ -154,8 +154,8 @@ class Variants(unittest.TestCase):
             self.assertNotEqual((out / "tampered-catalog/c/index.json").read_bytes(), before)
 
 
-# The same constant sits in ocx-sh/index bot-tools/tests/security/test_signing_job.py: both copies of the script must match.
-SIGN_SCRIPT_SHA256 = "ee0d3f7eee9b440952bcd8e158187db61f4e6441736f718c67d85018b59a4252"
+# ocx-sh/index bot-tools/tests/security/test_signing_job.py holds the same constant for its copy; this copy adds the SIGN_OCX override, so that one needs the same change.
+SIGN_SCRIPT_SHA256 = "01749b80e639367be427e42d7e51be92e6a2281622fb0dc1d0ebecb8c9f97598"
 
 
 class SignCatalogScript(unittest.TestCase):
@@ -211,10 +211,16 @@ class SignCatalogScript(unittest.TestCase):
             self.assertIsNone(argv)
             self.assertIsNone(resolve)
 
-    def test_committed_pin_is_a_digest_pin(self):
+    def test_committed_pin_is_one_ocx_commit(self):
         pin = [ln for ln in (self.SCRIPT.parent / "ocx-sign.pin").read_text().splitlines() if ln and not ln.startswith("#")]
         self.assertEqual(len(pin), 1)
-        self.assertRegex(pin[0], r"^ghcr\.io/ocx-sh/dev/cli@sha256:[0-9a-f]{64}$")
+        self.assertRegex(pin[0], r"^[0-9a-f]{40}$")
+
+    def test_sign_ocx_override_signs_with_that_binary_and_resolves_no_package(self):
+        result, argv, resolve, *_ = self.run_script([], pin="", SIGN_OCX="ocx")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(argv[:2], ["index", "sign"])
+        self.assertIsNone(resolve)
 
     def test_script_is_the_copy_shared_with_ocx_sh_index(self):
         self.assertEqual(hashlib.sha256(self.SCRIPT.read_bytes()).hexdigest(), SIGN_SCRIPT_SHA256)

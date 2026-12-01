@@ -2,6 +2,7 @@ name: pages
 
 # Renders the root wire tree (config.json, c/, p/) with the ocx-catalog renderer and publishes it; the renderer mirrors the index wire files
 # (/config.json, /c/index.json, /p/**) to the site root unchanged.
+# c/index.json is not committed: the build job derives it from p/ with `ocx index regenerate` (scripts/derive-catalog.sh).
 # Beside the root it serves six full copies, each signed (or not) by `ocx index sign` for the client e2e suite:
 #   keyless/   signed by this workflow's own identity      key/       signed with E2E_INDEX_SIGNING_KEY (public half: keys/e2e-index-key.pub)
 #   expired/   keyless, --expires-in-days 0                tampered/  keyless, one catalog root digest swapped before signing
@@ -39,8 +40,17 @@ jobs:
         with:
           no-cache: true
       - run: bun install --frozen-lockfile
+      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+        with:
+          version: '0.6.6'
+          project: ''
+          cache: false
       # The renderer reads a source dir holding only the wire files, not the whole repository.
-      - run: mkdir wire-src && cp -r config.json c p .nojekyll wire-src/
+      # c/index.json is derived here from the committed roots: an announce writes only p/, so a committed catalog would lag.
+      - run: mkdir wire-src && cp -r config.json p .nojekyll wire-src/
+      - run: scripts/derive-catalog.sh wire-src
+      # The derived catalog must list the digest of every root it sits beside.
+      - run: python3 scripts/check_catalog.py wire-src
       - run: bun x ocx-catalog build --out site-out
       # The index URL promises the committed wire bytes; fail the deploy if the renderer served anything else. Runs before any signing.
       - run: diff -r wire-src site-out --exclude=.nojekyll | grep -v '^Only in site-out' | (! grep .)

@@ -23,6 +23,8 @@ Run it only after the `e2e-package` tags are published. `--dry-run` writes fixtu
 
 ## Site
 
+`c/index.json` is not committed: `scripts/derive-catalog.sh` derives it from `p/` (`ocx index regenerate`) on every build, because an announce writes only the root.
+
 `.github/workflows/pages.yml` renders the root wire tree with the `ocx-catalog` renderer and publishes it through Pages.
 The wire files keep their bytes and URLs; the index URL is `https://ocx-sh.github.io/e2e-index`.
 Every root is named `e2e.ocx.sh/e2e/<root>`, so the site's copy buttons give refs a configured client resolves.
